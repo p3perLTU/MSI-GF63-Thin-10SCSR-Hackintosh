@@ -7,6 +7,7 @@ Besides the usual stuff, this EFI has three things that are hard to find for MSI
 - **HDMI output on the Intel iGPU** (through the LSPCON chip), with correct colors and 1080p @ 120 Hz
 - **Fn+F7 fan modes** (Auto → Silent → Basic → Cooler Boost) with an on-screen notification
 - **Fn+↑ / Fn+↓ brightness keys** working through the original EC events
+- **Optional: the GTX 1650 Ti as a Metal 4 GPU** with the experimental [NullMoth driver](https://github.com/nullmoth/nvidia-macos-driver) (see below)
 
 > ⚠️ **PlatformInfo is blanked.** Generate your own SMBIOS (`MacBookPro16,3`) with [GenSMBIOS](https://github.com/corpnewt/GenSMBIOS) and fill in `SystemSerialNumber`, `MLB`, `SystemUUID` and `ROM` before booting. Never use someone else's serial.
 
@@ -17,7 +18,7 @@ Besides the usual stuff, this EFI has three things that are hard to find for MSI
 | Laptop | MSI GF63 Thin 10SCSR (MS-16R4) |
 | CPU | Intel Core i5/i7 10th gen H (Comet Lake) |
 | iGPU | Intel UHD 630 (spoofed as `0x3E9B`) |
-| dGPU | NVIDIA GTX 1650 Ti Max-Q – disabled (`SSDT-Disable_GPU_PEG0`) |
+| dGPU | NVIDIA GTX 1650 Ti Max-Q – disabled by default (`SSDT-Disable_GPU_PEG0`), optional NullMoth driver |
 | Wi-Fi / BT | Intel AX201 |
 | Trackpad | I2C HID (VoodooI2C) |
 | EC firmware | `16R4EMS1` |
@@ -34,10 +35,11 @@ Besides the usual stuff, this EFI has three things that are hard to find for MSI
 - [x] Trackpad with gestures, tap-to-click
 - [x] Sleep / wake, battery
 - [x] Apple ID, iMessage, App Store (with your own SMBIOS)
+- [x] TRIM on the SATA SSD (`sudo trimforce enable`)
 
 ## What doesn't
 
-- NVIDIA GPU (no driver for Turing in modern macOS) – all games/CUDA stay in Windows
+- NVIDIA GPU as the display GPU – the panel and HDMI are wired to the Intel iGPU (muxless), so the NVIDIA card can only render for apps that pick it (see the NullMoth section)
 - AirDrop / Handoff / native Wi-Fi menu (Intel card)
 - HDMI above 120 Hz – 144 Hz appears with the pixel-clock override but gives "No signal" (LSPCON limit under macOS)
 - Fn+F2 / F3 / F10 (they don't send any EC event on this model)
@@ -71,7 +73,7 @@ Working `DeviceProperties` for `PciRoot(0x0)/Pci(0x2,0x0)`:
 | `framebuffer-con1-preferred-lspcon-mode` | `01000000` | PCON |
 | `framebuffer-con2-index` | `FFFFFFFF` | disable unused connector |
 
-Plus boot-arg **`igfxonln=1`** so the monitor is detected at boot (without it you have to re-plug the cable after every boot).
+Plus boot-arg **`igfxonln=1`** so the monitor is detected at boot. Trade-off: macOS then keeps a "ghost" display after you unplug the cable. If you unplug often, remove `igfxonln=1` – hot-plug then works properly, but a monitor that is already connected at boot needs to be re-plugged once.
 
 Optional: `Extras/DisplayProductID-b467` is an EDID override for an **AOC 27G4HA** that forces RGB only. Only useful for that monitor; generate your own for others. Install to `/Library/Displays/Contents/Resources/Overrides/DisplayVendorID-5e3/`.
 
@@ -96,9 +98,27 @@ Fn+↓ / Fn+↑ fire EC queries `_QB7` / `_QB8`. They're renamed to `XQB7` / `XQ
 
 Decompiled sources for both SSDTs are in `ACPI-src/`.
 
+### Optional: GTX 1650 Ti with the NullMoth driver (experimental)
+
+Tested with NullMoth driver **3.2** / 1401 app on macOS 26.7.3. It works as a **headless Metal 4 GPU**: Intel keeps the screen, apps that choose the NVIDIA card render on it and macOS copies the frames to the Intel display.
+
+- Geekbench 7 Metal: **33 897** on the GTX 1650 Ti vs **4 670** on the UHD 630
+- Vulkan games (MoltenVK) pick the NVIDIA card by themselves, e.g. SuperTuxKart with `--render-driver=vulkan` ran at ~70 % NVIDIA load
+- Plain Metal / OpenGL apps (Chrome, most Mac games) still use the Intel GPU – the default GPU is the one that drives the display
+
+What I had to do on top of 1401:
+
+1. Disable `SSDT-Disable_GPU_PEG0` in `ACPI → Add`, otherwise 1401 sees no NVIDIA card.
+2. Install the driver with 1401 (it adds its own boot-args, AMFIPass, SIP `0x0A43`, an `IONDRVSupport` block and two boot-picker entries). **This lowers macOS security (AMFI off).**
+3. Add **`applbkl=1`** to boot-args – with the dGPU visible on PCI, WhateverGreen turns its backlight patches off and the brightness slider/keys disappear (same as NullMoth issue #538).
+4. Optional: remove `nvfb=1 nvfbheads=4`, the dGPU has no outputs on this laptop.
+5. Vulkan games crashed with `NullMoth: heap newBufferWithLength ... FAILED` (small 256 MB BAR1). Fix: set `MVK_CONFIG_USE_MTLHEAP=0` for all apps with the LaunchAgent in `Extras/moltenvk-noheap.plist` (copy to `~/Library/LaunchAgents/` and log out/in).
+
+`nvrtd3=1 nvrtd3res=\_SB.PCI0.PEG0.PEGP` (idle power-off) is accepted (`RTD3 armed`) but never fires yet: every Metal process (Dock, Terminal, …) opens an "other kind" client that keeps the GPU awake.
+
 ## Notes
 
-- Boot-args include `-v debug=0x100 keepsyms=1` (verbose). Remove `-v` for a graphical boot.
+- Boot-args include `-v debug=0x100 keepsyms=1` (verbose). Remove `-v` for a graphical boot (Cmd+V in the OpenCore picker gives verbose for one boot).
 - The USB map (`UTBMap.kext`) is made for this exact model; re-map with [USBToolBox](https://github.com/USBToolBox/tool) if your ports differ.
 - Built with [OpCore Simplify](https://github.com/lzhoang2801/OpCore-Simplify) as a base, then hand-tuned.
 
