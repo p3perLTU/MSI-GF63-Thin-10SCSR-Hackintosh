@@ -100,32 +100,40 @@ Decompiled sources for both SSDTs are in `ACPI-src/`.
 
 ### Optional: GTX 1650 Ti with the NullMoth driver (experimental)
 
-Tested with NullMoth driver **3.2** / 1401 app on macOS 26.7.3. It works as a **headless Metal 4 GPU**: Intel keeps the screen, apps that choose the NVIDIA card render on it and macOS copies the frames to the Intel display.
+Tested with NullMoth driver **3.4.1** / 1401 app on macOS 26.7.3 (first set up with 3.2). It works as a **headless Metal 4 GPU**: Intel keeps the screen, apps that choose the NVIDIA card render on it and macOS copies the frames to the Intel display.
 
 - Geekbench 7 Metal: **33 897** on the GTX 1650 Ti vs **4 670** on the UHD 630
-- Vulkan games (MoltenVK) pick the NVIDIA card by themselves, e.g. SuperTuxKart with `--render-driver=vulkan` ran at ~70 % NVIDIA load
-- Plain Metal / OpenGL apps (Chrome, most Mac games) still use the Intel GPU – the default GPU is the one that drives the display
+- Vulkan games (MoltenVK) pick the NVIDIA card by themselves: SuperTuxKart with `--render-driver=vulkan` ~70 % NVIDIA load, Dota 2 (Vulkan) ~80 % load and 80–100 FPS
+- Plain Metal / OpenGL apps (Chrome, Photoshop, most Mac games) still use the Intel GPU – the default GPU is the one that drives the display, and there is no way to change that on a muxless laptop
 
 What I had to do on top of 1401:
 
 1. Disable `SSDT-Disable_GPU_PEG0` in `ACPI → Add`, otherwise 1401 sees no NVIDIA card.
-2. Install the driver with 1401 (it adds its own boot-args, AMFIPass, SIP `0x0A43`, an `IONDRVSupport` block and two boot-picker entries). **This lowers macOS security (AMFI off).**
+2. Install the driver with 1401 (it adds its own boot-args, AMFIPass, SIP `0x0A43`, an `IONDRVSupport` block and two boot-picker entries).
 3. Add **`applbkl=1`** to boot-args – with the dGPU visible on PCI, WhateverGreen turns its backlight patches off and the brightness slider/keys disappear (same as NullMoth issue #538).
-4. Optional: remove `nvfb=1 nvfbheads=4`, the dGPU has no outputs on this laptop.
+4. Remove `nvfb=1 nvfbheads=4 gfxrst=4` from boot-args. The dGPU has no outputs on this laptop, and `gfxrst=4` drew the boot logo 8 times. **1401 puts them back on every driver update**, so check boot-args after each update, before you restart.
 5. Vulkan games crashed with `NullMoth: heap newBufferWithLength ... FAILED` (small 256 MB BAR1). Fix: set `MVK_CONFIG_USE_MTLHEAP=0` for all apps with the LaunchAgent in `Extras/moltenvk-noheap.plist` (copy to `~/Library/LaunchAgents/` and log out/in).
+6. **Code signing back on (3.3+):** after the first restart with the driver, 1401 shows *Security: one step left* → **Switch code signing on**. It removes `amfi_get_out_of_my_way=0x1 amfi=0x80 ipc_control_port_options=0` and turns AMFIPass off; NMTrust lets only the driver's own files load. Works fine here (Messages, Dota 2, brightness, HDMI, fans all OK).
 
-`nvrtd3=1 nvrtd3res=\_SB.PCI0.PEG0.PEGP` (idle power-off) is accepted (`RTD3 armed`) but never fires yet: every Metal process (Dock, Terminal, …) opens an "other kind" client that keeps the GPU awake.
+Final boot-args on my machine:
+
+```
+debug=0x100 keepsyms=1 -igfxblr nvaccel=1 -nvkmsnosmooth applbkl=1 nvrtd3=1 nvrtd3res=\_SB.PCI0.PEG0.PEGP
+```
+
+`nvrtd3=1 nvrtd3res=\_SB.PCI0.PEG0.PEGP` (idle power-off) is accepted (`RTD3 armed`) but never fires yet: every Metal process (Dock, Terminal, …) opens an "other kind" client that keeps the GPU awake. Tracked in NullMoth issue [#672](https://github.com/nullmoth/nvidia-macos-driver/issues/672).
 
 ## Notes
 
 - Boot-args include `-v debug=0x100 keepsyms=1` (verbose). Remove `-v` for a graphical boot (Cmd+V in the OpenCore picker gives verbose for one boot).
 - The USB map (`UTBMap.kext`) is made for this exact model; re-map with [USBToolBox](https://github.com/USBToolBox/tool) if your ports differ.
+- Keep a copy of a working EFI on a USB stick before driver updates. After a reboot the internal EFI can show up as `disk0s1` or `disk1s1`, so check which one has `EFI/OC` before copying.
 - Built with [OpCore Simplify](https://github.com/lzhoang2801/OpCore-Simplify) as a base, then hand-tuned.
 
 ## Credits
 
-[Acidanthera](https://github.com/acidanthera) (OpenCore, Lilu, WhateverGreen, VirtualSMC, AppleALC), [OpenIntelWireless](https://github.com/OpenIntelWireless), [VoodooI2C](https://github.com/VoodooI2C/VoodooI2C), [USBToolBox](https://github.com/USBToolBox), [msi-ec](https://github.com/BeardOverflow/msi-ec), [Dortania guides](https://dortania.github.io).
+[Acidanthera](https://github.com/acidanthera) (OpenCore, Lilu, WhateverGreen, VirtualSMC, AppleALC), [OpenIntelWireless](https://github.com/OpenIntelWireless), [VoodooI2C](https://github.com/VoodooI2C/VoodooI2C), [USBToolBox](https://github.com/USBToolBox), [msi-ec](https://github.com/BeardOverflow/msi-ec), [NullMoth](https://github.com/nullmoth/nvidia-macos-driver), [Dortania guides](https://dortania.github.io).
 
 ---
 
-🇱🇹 Lietuviškai: OpenCore EFI MSI GF63 Thin 10SCSR nešiojamajam (macOS Tahoe). Veikia HDMI per Intel grafiką, Fn+F7 ventiliatorių režimai ir ryškumo klavišai. Prieš naudodami būtinai susigeneruokite savo SMBIOS serijos numerį.
+🇱🇹 Lietuviškai: OpenCore EFI MSI GF63 Thin 10SCSR nešiojamajam (macOS Tahoe). Veikia HDMI per Intel grafiką, Fn+F7 ventiliatorių režimai ir ryškumo klavišai, o pasirinktinai ir GTX 1650 Ti per NullMoth tvarkyklę. Prieš naudodami būtinai susigeneruokite savo SMBIOS serijos numerį.
