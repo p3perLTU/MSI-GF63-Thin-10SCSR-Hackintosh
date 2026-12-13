@@ -34,6 +34,7 @@ Besides the usual stuff, this EFI has three things that are hard to find for MSI
 - [x] USB (USBToolBox map, 11 ports incl. USB 3.0 / Type-C)
 - [x] Trackpad with gestures, tap-to-click
 - [x] Sleep / wake, battery
+- [x] **Correct battery % on AC plug/unplug** (`SSDT-BATFIX`, no more 1 % for a minute)
 - [x] Apple ID, iMessage, App Store (with your own SMBIOS)
 - [x] TRIM on the SATA SSD (`sudo trimforce enable`)
 
@@ -96,7 +97,20 @@ Each mode sends F16–F19 to macOS. [Hammerspoon](https://www.hammerspoon.org) s
 
 Fn+↓ / Fn+↑ fire EC queries `_QB7` / `_QB8`. They're renamed to `XQB7` / `XQB8` (ACPI patches) and the SSDT sends `Notify(PS2K, 0x0405/0x0406)` to VoodooPS2 under macOS, calling the original methods on other OSes.
 
-Decompiled sources for both SSDTs are in `ACPI-src/`.
+### Battery % glitch (`SSDT-BATFIX`)
+
+Without this, macOS sometimes showed **1 %** for up to a minute right after plugging or unplugging the charger, while the battery was really at 80–90 %.
+
+The MSI `_BST` computes remaining capacity as `MRC × OSC ÷ MFC`. `OSC` (EC `0xBC/0xBD`) is a copy of the full-charge capacity that only `_BIF` (`UPBI`) writes, and the EC sometimes clears it on an AC change. Windows re-reads `_BIF` after the EC's `Notify(BAT1, 0x81)`; macOS keeps the 0 mAh reading until its next poll.
+
+Under macOS only, the SSDT:
+
+- refills `OSC` with the firmware's own `UPBI` when it reads 0,
+- returns the last good status / capacity when the EC briefly reports 0 (in `_BST` and `_BIF`).
+
+ACPI patches (Table `DSDT`, Count 1): `_BST → XBST` (`141B5F42535400 → 141B5842535400`) and `_BIF → XBIF` (`14275F42494600 → 14275842494600`). The byte patterns include the method length, so check them against your own DSDT if your BIOS differs.
+
+Decompiled sources for all three SSDTs are in `ACPI-src/`.
 
 ### Optional: GTX 1650 Ti with the NullMoth driver (experimental)
 
