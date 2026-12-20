@@ -25,7 +25,7 @@ Besides the usual stuff, this EFI has three things that are hard to find for MSI
 
 ## What works
 
-- [x] QE/CI graphics, internal display, brightness (with smoother)
+- [x] QE/CI graphics, internal display, brightness (smooth, Windows-like linear steps)
 - [x] **Fn+↑ / Fn+↓ brightness** (`SSDT-BKEY`)
 - [x] **HDMI on iGPU** – 1080p @ 120 Hz, correct colors, detected at boot (see below)
 - [x] **Fn+F7 fan modes** incl. Cooler Boost (`SSDT-MSIFAN` + Hammerspoon notification)
@@ -96,6 +96,21 @@ Each mode sends F16–F19 to macOS. [Hammerspoon](https://www.hammerspoon.org) s
 ### Brightness keys (`SSDT-BKEY`)
 
 Fn+↓ / Fn+↑ fire EC queries `_QB7` / `_QB8`. They're renamed to `XQB7` / `XQB8` (ACPI patches) and the SSDT sends `Notify(PS2K, 0x0405/0x0406)` to VoodooPS2 under macOS, calling the original methods on other OSes.
+
+### Smoother, Windows-like brightness steps
+
+Out of the box macOS uses the `F19Txxxx` backlight curve that WhateverGreen ships, which is strongly exponential: the middle step is only ~8 % of the panel's PWM and the last three steps jump from 37 % to 100 %. This EFI replaces it with a linear curve (like Windows) through `applbkl-name` / `applbkl-data` on the iGPU:
+
+| Step | 0 | 1 | 4 | 8 | 12 | 16 |
+|---|---|---|---|---|---|---|
+| WhateverGreen default | off | 1 % | 2 % | 8 % | 27 % | 100 % |
+| This EFI | 0.5 % | 1 % | 21 % | 47 % | 74 % | 100 % |
+
+Level 0 is kept at ~0.5 % instead of fully off, because switching the backlight back on from 0 flashed the panel for a moment.
+
+Backlight smoother: `backlight-smoother-steps` = 8, `backlight-smoother-interval` = 3 ms (fast enough to follow quick key presses), `backlight-smoother-lowerbound` = `0x400` (the old `0x4000` merged the lowest steps into one).
+
+For finer control use **Option + Shift + Fn+↑/↓** (64 steps) or the Display slider in the menu bar.
 
 ### Battery % glitch (`SSDT-BATFIX`)
 
