@@ -514,17 +514,26 @@
 				<data>
 				AACbPg==
 				</data>
+				<key>applbkl-data</key>
+				<data>
+				ABEBSAKPE2wkSDUlRgFW3me6eJeJc5pQqyy8Cczl3cLu
+				nv97
+				</data>
+				<key>applbkl-name</key>
+				<data>
+				RjE5VHh4eHgA
+				</data>
 				<key>backlight-smoother-interval</key>
 				<data>
-				AgAAAA==
+				AwAAAA==
 				</data>
 				<key>backlight-smoother-lowerbound</key>
 				<data>
-				AEAAAA==
+				AAQAAA==
 				</data>
 				<key>backlight-smoother-steps</key>
 				<data>
-				BAAAAA==
+				CAAAAA==
 				</data>
 				<key>device-id</key>
 				<data>
